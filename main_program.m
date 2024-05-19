@@ -1,3 +1,4 @@
+
 %   main_program.m
 %   Main program for the control of manipulators
 %   Author: Luís Louro, llouro@dei.uminho.pt
@@ -10,9 +11,9 @@
 %--------------------------------------------------------------------------
 clear
 % need to choose the arm to control
-robot_name = 'UR10';
+%robot_name = 'UR10';
 %robot_name = 'Kuka_LBRiisy';
-%robot_name = 'LBR_iiwa_14_R820';
+robot_name = 'LBR_iiwa_14_R820';
 
 % need to choose the gripper/hand
 hand_name = 'RG2';
@@ -132,7 +133,45 @@ end
 
 start = tic;
 m=1;
-stop=0;
+stop=0; 
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% ARM CONTROL
+
+% Initialize DH parameters for your robot arm
+ DH_params = [
+             0, pi/2    , 0.360 , pi/2;
+             0, -pi/2   , 0     , -pi/2;
+             0, pi/2    , 0.420 , pi/2;
+             0, -pi/2   , 0     , -pi/2;
+             0, pi/2    , 0.4   , pi/2;
+             0, -pi/2   , 0     , -pi/2;
+             0, pi/2    , 0.126 , 0
+             ];
+
+% Joint limits for LBR iiwa 14 R820 (in radians)
+MinPositionJoint = [-170, -120, -170, -120, -170, -120, -175] * pi/180;
+MaxPositionJoint = [ 170,  120,  170,  120,  170,  120,  175] * pi/180;
+
+% Initialize combined control object
+control = combined_arm_control(sim, robot_name, hand_name, DH_params, MinPositionJoint, MaxPositionJoint);
+
+% Define start and end positions
+xyz_start = [0, 0, 0];                 % [90, -137.5, 198.39];
+xyz_end = [0.4,-0.8, 0.4];          % [120, -62.5, 137.5];
+steps = 2;
+
+
+% Create armkinematics object
+arm = armkinematics(DH_params);
+  
+  [~,armPosition] = robot_arm.get_robot_position();
+  [~,ReadArmJoints] = robot_arm.get_joints();
+  fprintf("-- base_position: %d\n", armPosition);
+  fprintf("-- Joints: %d\n", ReadArmJoints);
+  % control.move_to_position(xyz_start, xyz_end, steps);
+  % (Assuming control object sends joint commands to Coppelia)
+  % control.send_joint_command(joint_angles);  % Send commands to Coppelia
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 while stop==0
     %----------------------------------------------------------------------
     %% Robot interface
@@ -141,7 +180,7 @@ while stop==0
     sim.ensure_all_data();
 
     % ReadArmJoints - get joint value (rad) for arm
-    [error,ReadArmJoints] = robot_arm.get_joints()
+    [error,ReadArmJoints] = robot_arm.get_joints();
     if error == 1
         sim.terminate();
         return;
@@ -155,7 +194,7 @@ while stop==0
     end
 
     % objectPosition - get object position
-    [error,objectPosition]=sim.get_object_position(LATA_SALSICHAS_1)
+    [error,objectPosition]=sim.get_object_position(LATA_SALSICHAS_1);
     %[error,objectPosition]=sim.get_object_position(LATA_SALSICHAS_2);
     %[error,objectPosition]=sim.get_object_position(LATA_SALSICHAS_3);
     %[error,objectPosition]=sim.get_object_position(LATA_COGUMELOS_1);
@@ -167,7 +206,7 @@ while stop==0
     end
 
     % objectPosition - get target position
-    [error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE1)
+    [error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE1);
     %[error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE2);
     %[error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE3);
     %[error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE4);
@@ -189,18 +228,39 @@ while stop==0
     sim.trigger_simulation();
     %----------------------------------------------------------------------
     % --- YOUR CODE --- %
+    
+    control.move_to_position(xyz_start, xyz_end, steps);
+        % Call the forward kinematics function
+    T_end_effector = arm.forward_kinematics(ReadArmJoints);
+    
+    % Extract the XYZ position from the transformation matrix
+    XYZ_end_effector = T_end_effector(1:3, 4);
+    
+    % Display the XYZ position
+    disp('End effector XYZ position:');
+    disp(XYZ_end_effector);
+
+    %reachable_range(robot_arm);
+    % if isequal(arm_joint, xyz_end)
+    %     disp('BACK');
+    %     control.move_to_position(xyz_end, xyz_end, steps);
+    % else
+    %     disp('FORWARD');
+    %     control.move_to_position(xyz_start, xyz_end, steps);
+    % end
+
 
     %Direct Kinematics calculation
     %Inverse Kinematics - Send values for joints
     %Write joints.
-    %armJoints(1)=0*pi/180;
-    %armJoints(2)=90*pi/180;
-    %armJoints(3)=0*pi/180;
-    %armJoints(4)=0*pi/180;
-    %armJoints(5)=0*pi/180;
-    %armJoints(6)=0*pi/180;
-    %armJoints(7)=0*pi/180;
-    %error = robot_arm.set_joints(armJoints) %send value for arm Joints in rad
+    % armJoints(1)=90*pi/180;
+    % armJoints(2)=0*pi/180;
+    % armJoints(3)=0*pi/180;
+    % armJoints(4)=0*pi/180;
+    % armJoints(5)=0*pi/180;
+    % armJoints(6)=0*pi/180;
+    % armJoints(7)=0*pi/180;
+    % error = robot_arm.set_joints(armJoints); %send value for arm Joints in rad
     %if error == 1
     %    sim.terminate();
     %    return;
