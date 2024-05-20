@@ -40,5 +40,17 @@ classdef combined_arm_control
                 pause(0.1);
             end
         end
+        
+        %%%%%% NOT WORKING %%%%%%%%%
+        function desired_xyz = get_realCoordinates(obj,base_xyz, xyz_coppelia)
+        
+            desired_xyz(1) = xyz_coppelia(1) - base_xyz(1);
+            desired_xyz(2) = base_xyz(2) - xyz_coppelia(2);
+            desired_xyz(3) = xyz_coppelia(3) - base_xyz(3);
+
+            disp('Desired XYZ values');
+            disp(desired_xyz);
+         
+        end
     end
 end

@@ -156,7 +156,8 @@ control = combined_arm_control(sim, robot_name, hand_name, DH_params, MinPositio
 
 % Define start and end positions
 xyz_start = [0, 0, 0];                 % [90, -137.5, 198.39];
-xyz_end = [0.4,-0.8, 0.4];          % [120, -62.5, 137.5];
+%[X,Z,Y] ??
+xyz_end = [-0.3,-0.8, 0];          % [120, -62.5, 137.5];
 steps = 2;
 
 
@@ -167,10 +168,17 @@ arm = armkinematics(DH_params);
   [~,ReadArmJoints] = robot_arm.get_joints();
   fprintf("-- base_position: %d\n", armPosition);
   fprintf("-- Joints: %d\n", ReadArmJoints);
-  % control.move_to_position(xyz_start, xyz_end, steps);
-  % (Assuming control object sends joint commands to Coppelia)
-  % control.send_joint_command(joint_angles);  % Send commands to Coppelia
+  
+T_end_effector = arm.forward_kinematics(ReadArmJoints);
+    
+% Extract the XYZ position from the transformation matrix
+XYZ_end_effector = T_end_effector(1:3, 4);
 
+% Display the XYZ position
+disp('End effector XYZ position:');
+disp(XYZ_end_effector);
+
+control.get_realCoordinates(armPosition, XYZ_end_effector);         %[1.2 -1.66, 1.7]
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 while stop==0
     %----------------------------------------------------------------------
