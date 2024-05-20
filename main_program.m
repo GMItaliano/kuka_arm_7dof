@@ -138,13 +138,13 @@ stop=0;
 
 % Initialize DH parameters for your robot arm
  DH_params = [
-             0, pi/2    , 0.360 , pi/2;
-             0, -pi/2   , 0     , -pi/2;
-             0, pi/2    , 0.420 , pi/2;
-             0, -pi/2   , 0     , -pi/2;
-             0, pi/2    , 0.4   , pi/2;
-             0, -pi/2   , 0     , -pi/2;
-             0, pi/2    , 0.126 , 0
+             0, 0    , 0.360 , pi/2;
+             0, 0   , 0.210 , -pi/2;
+             0, 0    , 0.210 , pi/2;
+             0, 0   , 0.2   , -pi/2;
+             0, 0    , 0.2   , pi/2;
+             0, 0   , 0.126 , -pi/2;
+             0, 0    , 0.0 , 0
              ];
 
 % Joint limits for LBR iiwa 14 R820 (in radians)
@@ -156,13 +156,12 @@ control = combined_arm_control(sim, robot_name, hand_name, DH_params, MinPositio
 
 % Define start and end positions
 xyz_start = [0, 0, 0];                 % [90, -137.5, 198.39];
-%[X,Z,Y] ??
-xyz_end = [-0.3,-0.8, 0];          % [120, -62.5, 137.5];
+xyz_end = [-0.3,-0.4, 0.4];          % [120, -62.5, 137.5];
 steps = 2;
 
 
 % Create armkinematics object
-arm = armkinematics(DH_params);
+arm = armkinematics(DH_params,MinPositionJoint,MaxPositionJoint);
   
   [~,armPosition] = robot_arm.get_robot_position();
   [~,ReadArmJoints] = robot_arm.get_joints();
@@ -178,7 +177,27 @@ XYZ_end_effector = T_end_effector(1:3, 4);
 disp('End effector XYZ position:');
 disp(XYZ_end_effector);
 
-control.get_realCoordinates(armPosition, XYZ_end_effector);         %[1.2 -1.66, 1.7]
+coppelia = [0.125, -1.325, 1.052];
+
+coordinates=control.get_realCoordinates(armPosition, coppelia);         %[1.2 -1.66, 1.7]
+
+T_start = eye(4);
+T_start(1:3, 4) = coordinates(:);
+theta_start = arm.inverse_kinematics(T_start);
+disp('Inverse Kinematics');
+disp(theta_start);
+
+T_end_effector = arm.forward_kinematics( );
+    
+% Extract the XYZ position from the transformation matrix
+final_end_effector = T_end_effector(1:3, 4);
+
+% Display the XYZ position
+disp('End effector XYZ position:');
+disp(final_end_effector);
+
+arm.plot_robot_workspace(XYZ_end_effector, final_end_effector);
+
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 while stop==0
     %----------------------------------------------------------------------
@@ -237,7 +256,7 @@ while stop==0
     %----------------------------------------------------------------------
     % --- YOUR CODE --- %
     
-    control.move_to_position(xyz_start, xyz_end, steps);
+    control.move_to_position(xyz_start, xyz_start, steps);
         % Call the forward kinematics function
     T_end_effector = arm.forward_kinematics(ReadArmJoints);
     

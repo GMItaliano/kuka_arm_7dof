@@ -11,7 +11,7 @@ classdef combined_arm_control
             % Initialize the arm_interface and armkinematics instances and
             % max and min value of the joint angles of the desired robot
             obj.interface = arm_interface(sim_obj, robot_name, hand_name);
-            obj.kinematics = armkinematics(DH_params);
+            obj.kinematics = armkinematics(DH_params,MinPositionJoint,MaxPositionJoint);
             obj.MinPositionJoint = MinPositionJoint;
             obj.MaxPositionJoint = MaxPositionJoint;
         end
@@ -45,7 +45,7 @@ classdef combined_arm_control
         function desired_xyz = get_realCoordinates(obj,base_xyz, xyz_coppelia)
         
             desired_xyz(1) = xyz_coppelia(1) - base_xyz(1);
-            desired_xyz(2) = base_xyz(2) - xyz_coppelia(2);
+            desired_xyz(2) = xyz_coppelia(2) - base_xyz(2);
             desired_xyz(3) = xyz_coppelia(3) - base_xyz(3);
 
             disp('Desired XYZ values');

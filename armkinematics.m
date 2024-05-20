@@ -2,13 +2,17 @@ classdef armkinematics
     properties
         DH_params                   % D-H Parameters: [a, alpha, d, theta]
         num_joints
+        min_joint_angles
+        max_joint_angles
     end
 
     methods
-        function obj = armkinematics(DH_params)
+        function obj = armkinematics(DH_params, min_joint_angles, max_joint_angles)
             % Constructor to initialize the D-H parameters
             obj.DH_params = DH_params;
             obj.num_joints = size(DH_params, 1);
+            obj.min_joint_angles = min_joint_angles;
+            obj.max_joint_angles = max_joint_angles;
         end
         
         function T = forward_kinematics(obj, joint_angles)
@@ -53,6 +57,46 @@ classdef armkinematics
             
             % Predict the movement trajectory
             trajectory = obj.predict_movement(theta_start, theta_end, steps);
+        end
+
+        function plot_robot_workspace(obj, xyz_start, xyz_end)
+            % Generate the workspace
+            [X, Y, Z] = obj.generate_workspace();
+            
+            % Plot the workspace
+            figure;
+            hold on;
+            plot3(X, Y, Z, 'b.');
+            
+            % Plot initial and desired end-effector positions
+            plot3(xyz_start(1), xyz_start(2), xyz_start(3), 'ro', 'MarkerSize', 10, 'DisplayName', 'Initial Position');
+            plot3(xyz_end(1), xyz_end(2), xyz_end(3), 'go', 'MarkerSize', 10, 'DisplayName', 'Desired Position');
+            
+            % Annotate the plot
+            xlabel('X');
+            ylabel('Y');
+            zlabel('Z');
+            legend;
+            grid on;
+            title('Robot Arm Workspace and End-Effector Positions');
+            hold off;
+        end
+        
+        function [X, Y, Z] = generate_workspace(obj)
+            % Generate random joint angles within the specified limits
+            num_samples = 1000; % Number of samples for visualization
+            X = zeros(num_samples, 1);
+            Y = zeros(num_samples, 1);
+            Z = zeros(num_samples, 1);
+            
+            for i = 1:num_samples
+                random_joint_angles = obj.min_joint_angles + (obj.max_joint_angles - obj.min_joint_angles) .* rand(obj.num_joints, 1);
+                T = obj.forward_kinematics(random_joint_angles);
+                position = T(1:3, 4);
+                X(i) = position(1);
+                Y(i) = position(2);
+                Z(i) = position(3);
+            end
         end
     end
 
