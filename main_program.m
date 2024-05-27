@@ -151,52 +151,41 @@ stop=0;
 MinPositionJoint = [-170, -120, -170, -120, -170, -120, -175] * pi/180;
 MaxPositionJoint = [ 170,  120,  170,  120,  170,  120,  175] * pi/180;
 
+Link(1)=0.360;
+Link(2)=0.42;
+Link(3)=0.4;
+Link(4)=0.126;
+
+[~, arm_pos] = robot_arm.get_robot_position;
+
 % Initialize combined control object
-control = combined_arm_control(sim, robot_name, hand_name, DH_params, MinPositionJoint, MaxPositionJoint);
+control = arm_Kinematics(robot_arm, Link, MaxPositionJoint, MinPositionJoint, arm_pos);
 
 % Define start and end positions
 xyz_start = [0, 0, 0];                 % [90, -137.5, 198.39];
-xyz_end = [-0.3,-0.4, 0.4];          % [120, -62.5, 137.5];
-steps = 2;
+xyz_end = [ 0.425 ;  0.000 ; 1.400 ;   90 ;  -90 ; 0 ;   70 ];          % [120, -62.5, 137.5];
+
+obs_xyz = [0.4 ; -0.425 ; 1.275];
+
+[~, joint_val] = robot_arm.get_joints;
 
 
-% Create armkinematics object
-arm = armkinematics(DH_params,MinPositionJoint,MaxPositionJoint);
-  
-  [~,armPosition] = robot_arm.get_robot_position();
-  [~,ReadArmJoints] = robot_arm.get_joints();
-  fprintf("-- base_position: %d\n", armPosition);
-  fprintf("-- Joints: %d\n", ReadArmJoints);
-  
-T_end_effector = arm.forward_kinematics(ReadArmJoints);
-    
-% Extract the XYZ position from the transformation matrix
-XYZ_end_effector = T_end_effector(1:3, 4);
+fprintf("arm Joints: %f\n", joint_val);
 
-% Display the XYZ position
-disp('End effector XYZ position:');
-disp(XYZ_end_effector);
+[hand_position, hand_orientation, wrist_pos, elbow_pos, shoulder_pos] = control.direct_kinematics(joint_val);
 
-coppelia = [0.125, -1.325, 1.052];
+disp('Hand position:');
+disp(hand_position);
+disp('Hand orientation:');
+disp(hand_orientation);
+disp('Wrist / Elbow / Shoulder Position');
+disp(wrist_pos);
+disp(elbow_pos);
+disp(shoulder_pos);
 
-coordinates=control.get_realCoordinates(armPosition, coppelia);         %[1.2 -1.66, 1.7]
+reaches = control.check_reachability(xyz_end);
+disp(reaches);
 
-T_start = eye(4);
-T_start(1:3, 4) = coordinates(:);
-theta_start = arm.inverse_kinematics(T_start);
-disp('Inverse Kinematics');
-disp(theta_start);
-
-T_end_effector = arm.forward_kinematics( );
-    
-% Extract the XYZ position from the transformation matrix
-final_end_effector = T_end_effector(1:3, 4);
-
-% Display the XYZ position
-disp('End effector XYZ position:');
-disp(final_end_effector);
-
-arm.plot_robot_workspace(XYZ_end_effector, final_end_effector);
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 while stop==0
@@ -256,58 +245,20 @@ while stop==0
     %----------------------------------------------------------------------
     % --- YOUR CODE --- %
     
-    control.move_to_position(xyz_start, xyz_start, steps);
-        % Call the forward kinematics function
-    T_end_effector = arm.forward_kinematics(ReadArmJoints);
+    P_A = control.pCopp_to_pArm(armPosition, 0, xyz_end(1:3,1));
+    P_des = [P_A' , xyz_end(4:6)'];
+
+    % Inverse Kinematic:
+    [ERR, theta_out] = control.inverse_kinematics(P_des, xyz_end(7,1));
+    theta_sol = control.solutionSel(theta_out, ReadArmJoints);
+
+    % See if the arm is i the desired position:
+    [hand_position, hand_orientation, wrist_pos, elbow_pos, shoulder_pos] = control.direct_kinematics(ReadArmJoints);
     
-    % Extract the XYZ position from the transformation matrix
-    XYZ_end_effector = T_end_effector(1:3, 4);
+    %q_dot = control.inverse_jacobian(obs_xyz, ReadArmJoints, xyz_end(1:3,1), 10);
     
-    % Display the XYZ position
-    disp('End effector XYZ position:');
-    disp(XYZ_end_effector);
-
-    %reachable_range(robot_arm);
-    % if isequal(arm_joint, xyz_end)
-    %     disp('BACK');
-    %     control.move_to_position(xyz_end, xyz_end, steps);
-    % else
-    %     disp('FORWARD');
-    %     control.move_to_position(xyz_start, xyz_end, steps);
-    % end
-
-
-    %Direct Kinematics calculation
-    %Inverse Kinematics - Send values for joints
-    %Write joints.
-    % armJoints(1)=90*pi/180;
-    % armJoints(2)=0*pi/180;
-    % armJoints(3)=0*pi/180;
-    % armJoints(4)=0*pi/180;
-    % armJoints(5)=0*pi/180;
-    % armJoints(6)=0*pi/180;
-    % armJoints(7)=0*pi/180;
-    % error = robot_arm.set_joints(armJoints); %send value for arm Joints in rad
-    %if error == 1
-    %    sim.terminate();
-    %    return;
-    %end
-
-    %Functions that allows open/close the hand
-    %error = robot_arm.open_hand();     %open
-    %error = robot_arm.close_hand();    %close
-    %if error == 1
-    %    sim.terminate();
-    %    return;
-    %end
-
-    %Function that allows you to put the conveyor belt in motion/stop
-    %error = sim.move_conveyorbelt();     %motion
-    %error = sim.stop_conveyorbelt();     %stop
-    %if error == 1
-    %    sim.terminate();
-    %    return;
-    %end
+    robot_arm.set_joints(theta_sol);
+    %robot_arm.set_joints(q_dot);
 
     m=m+1;
     %----------------------------------------------------------------------

@@ -285,16 +285,8 @@ classdef arm_interface < handle
             end
         end
 
-        % function move_arm_to_joint_positions(obj, joint_positions)
-        %     if length(joint_positions) ~= obj.number_of_joints
-        %         fprintf('ERROR: Number of joint positions does not match the number of joints %d\n', length(joint_positions));
-        %         return;
-        %     end
-        % 
-        %     for i = 1:obj.number_of_joints
-        %         obj.vrep.simxSetJointTargetPosition(obj.clientID, obj.jointHandle{i}, joint_positions(i), obj.vrep.simx_opmode_blocking);
-        %     end
-        % end
+        
+
     end
 end
 
