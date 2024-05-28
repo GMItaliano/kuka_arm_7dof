@@ -219,6 +219,7 @@ classdef arm_interface < handle
             for i=1:1:obj.number_of_joints
                 if armJoints(i)<obj.MinJointPos(i) || armJoints(i)>obj.MaxJointPos(i)
                     disp('ERROR: value outside the limits of the joints');
+                    fprintf("#%d: joint value: %d    joint max: %d  Joint min: %d\n", i, armJoints(i), obj.MaxJointPos(i), obj.MinJointPos(i))
                     error=1;
                     return;
                 else

@@ -134,7 +134,7 @@ end
 start = tic;
 m=1;
 stop=0; 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% ARM CONTROL
+%% ARM CONTROL INITIALIZATION
 
 % Initialize DH parameters for your robot arm
  DH_params = [
@@ -147,47 +147,15 @@ stop=0;
              0, 0    , 0.0 , 0
              ];
 
-% Joint limits for LBR iiwa 14 R820 (in radians)
-MinPositionJoint = [-170, -120, -170, -120, -170, -120, -175] * pi/180;
-MaxPositionJoint = [ 170,  120,  170,  120,  170,  120,  175] * pi/180;
-
-Link(1)=0.360;
-Link(2)=0.42;
-Link(3)=0.4;
-Link(4)=0.126;
-
 [~, arm_pos] = robot_arm.get_robot_position;
 
 % Initialize combined control object
-control = arm_Kinematics(robot_arm, Link, MaxPositionJoint, MinPositionJoint, arm_pos);
-
-% Define start and end positions
-xyz_start = [0, 0, 0];                 % [90, -137.5, 198.39];
-xyz_end = [ 0.425 ;  0.000 ; 1.400 ;   90 ;  -90 ; 0 ;   70 ];          % [120, -62.5, 137.5];
-
-obs_xyz = [0.4 ; -0.425 ; 1.275];
-
-[~, joint_val] = robot_arm.get_joints;
-
-
-fprintf("arm Joints: %f\n", joint_val);
-
-[hand_position, hand_orientation, wrist_pos, elbow_pos, shoulder_pos] = control.direct_kinematics(joint_val);
-
-disp('Hand position:');
-disp(hand_position);
-disp('Hand orientation:');
-disp(hand_orientation);
-disp('Wrist / Elbow / Shoulder Position');
-disp(wrist_pos);
-disp(elbow_pos);
-disp(shoulder_pos);
-
-reaches = control.check_reachability(xyz_end);
-disp(reaches);
+control = arm_Kinematics(robot_arm, Links, MaxPositionJoint, MinPositionJoint, arm_pos);
+pickNplace = pick_n_place(control, MaxPositionJoint, MinPositionJoint);
 
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% LOOP
 while stop==0
     %----------------------------------------------------------------------
     %% Robot interface
@@ -211,11 +179,6 @@ while stop==0
 
     % objectPosition - get object position
     [error,objectPosition]=sim.get_object_position(LATA_SALSICHAS_1);
-    %[error,objectPosition]=sim.get_object_position(LATA_SALSICHAS_2);
-    %[error,objectPosition]=sim.get_object_position(LATA_SALSICHAS_3);
-    %[error,objectPosition]=sim.get_object_position(LATA_COGUMELOS_1);
-    %[error,objectPosition]=sim.get_object_position(LATA_COGUMELOS_2);
-    %[error,objectPosition]=sim.get_object_position(LATA_COGUMELOS_3);
     if error == 1
         sim.terminate();
         return;
@@ -223,10 +186,6 @@ while stop==0
 
     % objectPosition - get target position
     [error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE1);
-    %[error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE2);
-    %[error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE3);
-    %[error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE4);
-    %[error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE5);
     % etc
     if error == 1
         sim.terminate();
@@ -245,20 +204,11 @@ while stop==0
     %----------------------------------------------------------------------
     % --- YOUR CODE --- %
     
-    P_A = control.pCopp_to_pArm(armPosition, 0, xyz_end(1:3,1));
-    P_des = [P_A' , xyz_end(4:6)'];
-
-    % Inverse Kinematic:
-    [ERR, theta_out] = control.inverse_kinematics(P_des, xyz_end(7,1));
-    theta_sol = control.solutionSel(theta_out, ReadArmJoints);
-
-    % See if the arm is i the desired position:
-    [hand_position, hand_orientation, wrist_pos, elbow_pos, shoulder_pos] = control.direct_kinematics(ReadArmJoints);
+    [error, theta_sol, all_pos] = pickNplace.idle(armPosition, ReadArmJoints);
     
-    %q_dot = control.inverse_jacobian(obs_xyz, ReadArmJoints, xyz_end(1:3,1), 10);
-    
-    robot_arm.set_joints(theta_sol);
-    %robot_arm.set_joints(q_dot);
+    disp(all_pos);
+
+    robot_arm.set_joints(deg2rad(theta_sol));
 
     m=m+1;
     %----------------------------------------------------------------------

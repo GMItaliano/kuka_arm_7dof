@@ -255,9 +255,15 @@ while stop==0
     % See if the arm is i the desired position:
     [hand_position, hand_orientation, wrist_pos, elbow_pos, shoulder_pos] = control.direct_kinematics(ReadArmJoints);
     
-    q_dot = control.inverse_jacobian(obj, obs, theta, x_dot, 10);
+    p_C = control.pArm_to_pCopp(armPosition, 0, hand_position);
+
+    disp('Arm to Coppelia:');
+    disp(p_C);
+    q_dot = control.inverse_jacobian(obs_xyz, ReadArmJoints, xyz_end, 10);
     
-    robot_arm.set_joints(theta_sol);
+    %robot_arm.set_joints(theta_sol);
+    robot_arm.set_joints(theta_out(:,2));
+    %robot_arm.set_joints(q_dot);
 
     m=m+1;
     %----------------------------------------------------------------------

@@ -17,6 +17,8 @@ classdef arm_Kinematics
         end
 
         function T = Transform_matrix(obj, a, alpha, d, theta)
+            a = deg2rad(a);
+            alpha = deg2rad(alpha);
             T = [
                 cos(theta)                 -sin(theta)                0.0             a;
                 sin(theta)*cos(alpha)      cos(theta)*cos(alpha)      -sin(alpha)     -sin(alpha)*d;
@@ -26,6 +28,11 @@ classdef arm_Kinematics
         end
         
         function hand_rpy = Rotation_matrix(obj, yaw, pitch, roll)
+
+            yaw = deg2rad(yaw);
+            pitch = deg2rad(pitch);
+            roll = deg2rad(roll);
+
             hand_rpy = [
                     cos(roll)*cos(pitch),     -sin(roll)*cos(yaw)+cos(roll)*sin(pitch)*sin(yaw),     sin(roll)*sin(yaw)+cos(roll)*sin(pitch)*cos(yaw);
                     sin(roll)*cos(pitch),     cos(roll)*cos(yaw)+sin(roll)*sin(pitch)*sin(yaw),      -cos(roll)*sin(yaw)+sin(roll)*sin(pitch)*cos(yaw); 
@@ -106,7 +113,7 @@ classdef arm_Kinematics
             
             %---conclusion of Direct kinematics
             % Hand pose:
-            hand_position = T07(1:3,4);
+            hand_position = Thand(1:3,4);
             hand_orientation = Hand_orientation_rad;
 
             disp('-- DEBUG -- DK --- hand XYZ');
@@ -120,7 +127,7 @@ classdef arm_Kinematics
         function [error,joints_theta] = inverse_kinematics(obj, d_PosRot ,alpha)
 
             joints_theta = zeros(7,2);
-            
+            alpha = deg2rad(alpha);
             % disp('-- DEBUG -- hand XYZ');
             % disp(d_PosRot(1:3,1));
             % disp('-- DEBUG -- hand RPY');
@@ -324,23 +331,23 @@ classdef arm_Kinematics
                             ];
             
             disp('-- DEBUG: -- IK --- Theta: ');
-            disp(joints_theta);
+            disp(rad2deg(joints_theta));
             error = 1;
         end
         
         %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-        %            JACOBIAN 
+        %%            JACOBIAN 
         %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
         function J = jacobian(obj, theta)
         
-            T0_1 = obj.Transform_matrix(0.0, 0.0, obj.link_size(1), joints_theta(1));
-            T1_2 = obj.Transform_matrix(0.0,  90, 0,                joints_theta(2));
-            T2_3 = obj.Transform_matrix(0.0, -90, obj.link_size(2), joints_theta(3));
-            T3_4 = obj.Transform_matrix(0.0,  90, 0,                joints_theta(4));
-            T4_5 = obj.Transform_matrix(0.0, -90, obj.link_size(3), joints_theta(5));
-            T5_6 = obj.Transform_matrix(0.0, -90, 0,                joints_theta(6));
-            T6_7 = obj.Transform_matrix(0.0,  90, obj.link_size(4), joints_theta(7));
+            T0_1 = obj.Transform_matrix(0.0, 0.0, obj.link_size(1), theta(1));
+            T1_2 = obj.Transform_matrix(0.0,  90, 0,                theta(2));
+            T2_3 = obj.Transform_matrix(0.0, -90, obj.link_size(2), theta(3));
+            T3_4 = obj.Transform_matrix(0.0,  90, 0,                theta(4));
+            T4_5 = obj.Transform_matrix(0.0, -90, obj.link_size(3), theta(5));
+            T5_6 = obj.Transform_matrix(0.0, -90, 0,                theta(6));
+            T6_7 = obj.Transform_matrix(0.0,  90, obj.link_size(4), theta(7));
 
             % Compute the transformation matrix from the base to the end-effector
             T0 = eye(4); % Base frame
@@ -383,6 +390,7 @@ classdef arm_Kinematics
             J = [J1 J2 J3 J4 J5 J6 J7];
 
         end
+        
 
         function q_dot = inverse_jacobian(obj, obs, theta, x_dot, k0)
             % Compute the Jacobian for the current joint configuration
@@ -394,25 +402,30 @@ classdef arm_Kinematics
             
             % Compute Jacobians for each control point
             num_points = size(control_points, 1);
-            jacobians = zeros(3, length(theta), num_points); % Adjust dimensions as needed
+            jacobians = zeros(6, length(theta), num_points); % Adjust dimensions as needed
             for i = 1:num_points
-                jacobians(:,:,i) = jacobian(theta); % This might need adjustment based on control points
+                jacobians(:,:,i) = obj.jacobian(theta); % This might need adjustment based on control points
             end
             
             % Compute distances and gradients
             [dists, grads] = obj.distancesAndGrads(control_points, 0.3, obs, jacobians);
-            [~, index] = min(dists);
+            [~, index] = min(dists(:));
             q0_dot = k0 * grads(index, :)';
             
             % Compute the null space projection matrix
             null_space_proj = eye(size(J, 2)) - J_pinv * J;
             
+            % Ensure x_dot is the same size as the number of rows of J (6x1)
+            if numel(x_dot) ~= size(J, 1)
+                error('Dimension of x_dot does not match the number of rows of the Jacobian');
+            end
+            
             % Compute the joint velocities
-            q_dot = J_pinv * x_dot + null_space_proj * q0_dot;
+            q_dot = J_pinv * x_dot(:) + null_space_proj * q0_dot;
         end
         
         %%%%%%%%%%%%%%%%%%%%%%%%%
-        %       Extra functions
+        %%       Extra functions
         %%%%%%%%%%%%%%%%%%%%%%%%%
     
         function isReachable = check_reachability(obj, target_pos)
@@ -437,7 +450,7 @@ classdef arm_Kinematics
          function P_C = pArm_to_pCopp(obj, arm_pos, theta, P_A)
             
             % Trans(x, y, z) and Rot(z, theta)
-            th = theta + 90; 
+            th = theta + pi/2; 
             T_CA = [
                 cos(th),   -sin(th),   0,   arm_pos(1);
                 sin(th),    cos(th),   0,   arm_pos(2);
@@ -454,7 +467,7 @@ classdef arm_Kinematics
         % ---------- COPPELIA TO MATLAB
          function P_A = pCopp_to_pArm(obj, arm_pos, theta, P_C)
            
-            th = theta -90; 
+            th = theta - pi/2; 
             % Trans(x, y, z) and Rot(z, theta)
             T_AC = [
                  cos(th),   -sin(th),   0,   -arm_pos(1);
@@ -471,14 +484,15 @@ classdef arm_Kinematics
         
         %%%%%%%%%%
 
-        % function to calculate the less movemnt needed dor the arm 
-        function theta_sol = solutionSel(obj,th_I, th_J)
+        % function to calculate the less movemnt needed dor the arm  <--- esta aqui na posição inicial 
+               
+        function theta_sol = solutionSel(obj, th_I, th_J)
             % Initialize the solution vector
             theta_sol = zeros(7, 1);
-            
+            counter = zeros(2,1);
             % Initialize a large number for the minimum displacement
             sol_min_displacement = inf;
-            
+        
             % Iterate through all possible combinations
             for i1 = 1:2
                 for i2 = 1:2
@@ -497,17 +511,18 @@ classdef arm_Kinematics
                                             th_I(6, i6);
                                             th_I(7, i7)
                                         ];
-                                        
+        
                                         % Calculate the displacement for the current solution
-                                        sol_dis = abs(th_J' - candidate_sol);
-                                        
+                                        sol_dis = abs(th_J - candidate_sol);
+        
                                         % Sum the absolute displacements for joints 1, 3, 4, 5, and 7
                                         min_dis = sum(sol_dis([1, 3, 4, 5, 7]));
-                                        
+        
                                         % Check if this is the minimum displacement found so far
                                         if min_dis < sol_min_displacement
                                             sol_min_displacement = min_dis;
                                             theta_sol = candidate_sol;
+                                            counter(i7) = counter(i7)+1;
                                         end
                                     end
                                 end
@@ -516,20 +531,42 @@ classdef arm_Kinematics
                     end
                 end
             end
+
+            if(counter(1) ~= counter(2))
+                fprintf("Chose theta 1\n");
+            else
+                fprintf("Chose theta 2\n");
+            end
+
         end
        
-        function [dists, grads] = distancesAndGrads(obj, control_points, sphere_center, sphere_radius, jacobians)
+        function [dists, grads] = distancesAndGrads(obj, control_points, sphere_radius, obs, jacobians)
             num_points = size(control_points, 1);
-            num_joints = size(jacobians, 2);
+            num_obs = size(obs, 1);
             
-            dists = zeros(num_points, 1);
-            grads = zeros(num_points, num_joints);
+            dists = zeros(num_points, num_obs);
+            grads = zeros(num_points, size(jacobians, 2));
             
             for i = 1:num_points
-                cp = control_points(i,:)';
-                J = jacobians(:,:,i);
-                dists(i) = obj.distance_to_sphere(cp, sphere_center, sphere_radius);
-                grads(i,:) = obj.gradient_to_sphere(cp, sphere_center, sphere_radius, J);
+                cp = control_points;
+                
+                for j = 1:num_obs
+                    sc = obs;
+                    
+                    % Ensure cp and sc are 3x1 vectors
+                    if length(cp) ~= 3 || length(sc) ~= 3
+                        error('Control point or obstacle center does not have 3 elements');
+                    end
+                    
+                    % Compute the distance
+                    dists(i, j) = norm(cp - sc) - sphere_radius;
+                    
+                    % Compute the gradient only if within sphere radius
+                    if dists(i, j) < 0
+                        J = jacobians(:,:,i);
+                        grads(i, :) = obj.gradient_to_sphere(cp, sc, sphere_radius, J);
+                    end
+                end
             end
         end
         
@@ -539,9 +576,17 @@ classdef arm_Kinematics
         end
         
         function grad = gradient_to_sphere(obj, control_point, sphere_center, sphere_radius, jacobian)
+            % Calculate the normalized vector from the sphere center to the control point
             center_vector = control_point - sphere_center;
             center_vector_normalized = center_vector / norm(center_vector);
-            grad = center_vector_normalized' * jacobian;
+            
+            % Ensure that the center_vector_normalized is a row vector
+            if size(center_vector_normalized, 1) > size(center_vector_normalized, 2)
+                center_vector_normalized = center_vector_normalized';
+            end
+            
+            % Calculate the gradient
+            grad = center_vector_normalized * jacobian;
         end
 
     end
