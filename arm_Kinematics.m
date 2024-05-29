@@ -15,6 +15,10 @@ classdef arm_Kinematics
             obj.min_joint_rot = min_rot;
             obj.arm_pos = pos_arm;
         end
+        
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        %% MATRIXES
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
         function T = Transform_matrix(obj, a, alpha, d, theta)
             a = deg2rad(a);
@@ -58,6 +62,10 @@ classdef arm_Kinematics
             roll_z = phi;
         
         end
+
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        %% KINEMATICS
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
         function [hand_position, hand_orientation, wrist_pos, elbow_pos, shoulder_pos] = direct_kinematics(obj, joints_theta)
         
@@ -121,19 +129,26 @@ classdef arm_Kinematics
 
         end
         
-        
-        
         % receives x y z and r p y and alpha
         function [error,joints_theta] = inverse_kinematics(obj, d_PosRot ,alpha)
 
             joints_theta = zeros(7,2);
             alpha = deg2rad(alpha);
+            multiplier = 0;
             % disp('-- DEBUG -- hand XYZ');
             % disp(d_PosRot(1:3,1));
             % disp('-- DEBUG -- hand RPY');
             % disp(d_PosRot(4:6,1));
 
             % --- Define desired hand position and angles
+
+            if(d_PosRot(1) < 0)
+                d_PosRot(1) = abs(d_PosRot(1));
+                multiplier = -1;
+            else
+                multiplier = 1;
+            end
+
 
             Ph0_des = [d_PosRot(1) ; d_PosRot(2) ; d_PosRot(3)];
             R07_des = obj.Rotation_matrix(d_PosRot(4), d_PosRot(5), d_PosRot(6));
@@ -145,26 +160,26 @@ classdef arm_Kinematics
             %z_07=T07_des(1:3,3);
             %Pw0_des = Ph0_des - obj.link_size(4) * z_07;
 
-            W = Ph0_des -obj.link_size(4)  *R07_des(1:3,3);
+            W = Ph0_des - obj.link_size(4) * R07_des(1:3,3);
             %W = Pw0_des;
             
             % Position of the Shoulder:
             S = [0; 0; obj.link_size(1)];
 
-            %------Compute theta_4 Elbow angle -----
-            Lsw = norm( W - S);
+            %------Compute theta4 Elbow angle -----
+            Lsw = norm(S-W);
             
             L_2 = obj.link_size(2);
             L_3 = obj.link_size(3);
 
-            arg4= (-L_2^2 - L_3^2 + Lsw ^2)/(2 * L_2 * L_3);
+            arg4= (Lsw^2 - L_2^2 - L_3^2)/(2 * L_2 * L_3);
 
             if (arg4 > 1) || (arg4 < -1)
                 error = -4; 
                 return;
             end
 
-            theta_4 = acos(arg4);                             %%%%%%%%%%%
+            theta_4 =acos(arg4);                             %%%%%%%%%%%
 
             if (theta_4 > obj.max_joint_rot(4)) || (theta_4 < obj.min_joint_rot(4))
                 error = -4; 
@@ -242,26 +257,30 @@ classdef arm_Kinematics
 
                     if (theta_3(i) > obj.max_joint_rot(3)) || (theta_3(i) < obj.min_joint_rot(3))
                         error = -3; 
-                        return;
+                        theta_3(i) = 0;
+                        %return;
                     end
                 else
                     if (theta_2(i) > obj.max_joint_rot(2)) || (theta_2(i) < obj.min_joint_rot(2))
                         error = -2; 
-                        return;
+                        theta_2(i) = 0;
+                        %return;
                     end
     
                     theta_1(i) = atan2((R03(2,3) / sin_th2), (R03(1,3) / sin_th2));
     
                     if (theta_1(i) > obj.max_joint_rot(1)) || (theta_1(i) < obj.min_joint_rot(1))
                         error = -1; 
-                        return;
+                        theta_1(i) = 0;
+                        %return;
                     end
     
                     theta_3(i) = atan2((R03(3,2) / sin_th2), (-R03(3,1) / sin_th2));
                     
                     if (theta_3(i) > obj.max_joint_rot(3)) || (theta_3(i) < obj.min_joint_rot(3))
                         error = -3; 
-                        return;
+                        theta_3(i) = 0;
+                        %return;
                     end
 
                 end
@@ -291,26 +310,30 @@ classdef arm_Kinematics
 
                     if (theta_7(i) > obj.max_joint_rot(7)) || (theta_7(i) < obj.min_joint_rot(7))
                         error = -7; 
-                        return;
+                        theta_7(i) = 0;
+                        %return;
                     end
                 else
                     if (theta_6(i) > obj.max_joint_rot(6)) || (theta_6(i) < obj.min_joint_rot(6))
                         error = -6; 
-                        return;
+                        theta_6(i) = 0;
+                        %return;
                     end
     
                     theta_5(i) = atan2((-R47(3,3) / sin_th6), (R47(1,3) / sin_th6));
     
                     if (theta_5(i) > obj.max_joint_rot(5)) || (theta_5(i) < obj.min_joint_rot(5))
-                        error = -5; 
-                        return;
+                        error = -5;
+                        theta_5(i) = 0;
+                        %return;
                     end
     
                     theta_7(i) = atan2((R47(2,2) / sin_th6), ((-R47(2,1) / sin_th6)));
                     
                     if (theta_7(i) > obj.max_joint_rot(7)) || (theta_7(i) < obj.min_joint_rot(7))
                         error = -7; 
-                        return;
+                        theta_7(i) = 0;
+                        %return;
                     end
 
                 end
@@ -424,6 +447,55 @@ classdef arm_Kinematics
             q_dot = J_pinv * x_dot(:) + null_space_proj * q0_dot;
         end
         
+        function [dists, grads] = distancesAndGrads(obj, control_points, sphere_radius, obs, jacobians)
+            num_points = size(control_points, 1);
+            num_obs = size(obs, 1);
+            
+            dists = zeros(num_points, num_obs);
+            grads = zeros(num_points, size(jacobians, 2));
+            
+            for i = 1:num_points
+                cp = control_points;
+                
+                for j = 1:num_obs
+                    sc = obs;
+                    
+                    % Ensure cp and sc are 3x1 vectors
+                    if length(cp) ~= 3 || length(sc) ~= 3
+                        error('Control point or obstacle center does not have 3 elements');
+                    end
+                    
+                    % Compute the distance
+                    dists(i, j) = norm(cp - sc) - sphere_radius;
+                    
+                    % Compute the gradient only if within sphere radius
+                    if dists(i, j) < 0
+                        J = jacobians(:,:,i);
+                        grads(i, :) = obj.gradient_to_sphere(cp, sc, sphere_radius, J);
+                    end
+                end
+            end
+        end
+        
+        function dist = distance_to_sphere(obj, control_point, sphere_center, sphere_radius)
+            center_distance = norm(control_point - sphere_center);
+            dist = center_distance - sphere_radius;
+        end
+        
+        function grad = gradient_to_sphere(obj, control_point, sphere_center, sphere_radius, jacobian)
+            % Calculate the normalized vector from the sphere center to the control point
+            center_vector = control_point - sphere_center;
+            center_vector_normalized = center_vector / norm(center_vector);
+            
+            % Ensure that the center_vector_normalized is a row vector
+            if size(center_vector_normalized, 1) > size(center_vector_normalized, 2)
+                center_vector_normalized = center_vector_normalized';
+            end
+            
+            % Calculate the gradient
+            grad = center_vector_normalized * jacobian;
+        end
+
         %%%%%%%%%%%%%%%%%%%%%%%%%
         %%       Extra functions
         %%%%%%%%%%%%%%%%%%%%%%%%%
@@ -539,55 +611,24 @@ classdef arm_Kinematics
             end
 
         end
-       
-        function [dists, grads] = distancesAndGrads(obj, control_points, sphere_radius, obs, jacobians)
-            num_points = size(control_points, 1);
-            num_obs = size(obs, 1);
-            
-            dists = zeros(num_points, num_obs);
-            grads = zeros(num_points, size(jacobians, 2));
-            
-            for i = 1:num_points
-                cp = control_points;
-                
-                for j = 1:num_obs
-                    sc = obs;
-                    
-                    % Ensure cp and sc are 3x1 vectors
-                    if length(cp) ~= 3 || length(sc) ~= 3
-                        error('Control point or obstacle center does not have 3 elements');
-                    end
-                    
-                    % Compute the distance
-                    dists(i, j) = norm(cp - sc) - sphere_radius;
-                    
-                    % Compute the gradient only if within sphere radius
-                    if dists(i, j) < 0
-                        J = jacobians(:,:,i);
-                        grads(i, :) = obj.gradient_to_sphere(cp, sc, sphere_radius, J);
-                    end
-                end
+
+        % Function to check if the position of the arm is equal to the desired position
+        function error =  check_positions(obj, arm_joints, des_ee)
+        
+            [hand_position, ~, ~, ~, ~] = obj.direct_kinematics(arm_joints);
+
+            curr_pos = obj.pArm_to_pCopp(obj.arm_pos, 0, hand_position);
+
+            if(abs(des_ee - curr_pos)> 0.01)
+                fprintf("Going to Desired Position\n");
+                error = 0;
+            else
+                fprintf("Reached Desired Position\n");
+                error = 1;
             end
+        
         end
         
-        function dist = distance_to_sphere(obj, control_point, sphere_center, sphere_radius)
-            center_distance = norm(control_point - sphere_center);
-            dist = center_distance - sphere_radius;
-        end
-        
-        function grad = gradient_to_sphere(obj, control_point, sphere_center, sphere_radius, jacobian)
-            % Calculate the normalized vector from the sphere center to the control point
-            center_vector = control_point - sphere_center;
-            center_vector_normalized = center_vector / norm(center_vector);
-            
-            % Ensure that the center_vector_normalized is a row vector
-            if size(center_vector_normalized, 1) > size(center_vector_normalized, 2)
-                center_vector_normalized = center_vector_normalized';
-            end
-            
-            % Calculate the gradient
-            grad = center_vector_normalized * jacobian;
-        end
 
     end
 

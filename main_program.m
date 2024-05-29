@@ -136,15 +136,18 @@ m=1;
 stop=0; 
 %% ARM CONTROL INITIALIZATION
 
+[~,ReadArmJoints] = robot_arm.get_joints();
+
 % Initialize DH parameters for your robot arm
+%[ a , alpha , d , theta]
  DH_params = [
-             0, 0    , 0.360 , pi/2;
-             0, 0   , 0.210 , -pi/2;
-             0, 0    , 0.210 , pi/2;
-             0, 0   , 0.2   , -pi/2;
-             0, 0    , 0.2   , pi/2;
-             0, 0   , 0.126 , -pi/2;
-             0, 0    , 0.0 , 0
+             0  , 0     , Links(1)  , ReadArmJoints(1);
+             0  , -90   , 0.0       , ReadArmJoints(2);
+             0  , 90    , Links(2)  , ReadArmJoints(3);
+             0  , 90    , 0.0       , ReadArmJoints(4);
+             0  , -90   , Links(3)  , ReadArmJoints(5);
+             0  , -90   , 0.0       , ReadArmJoints(6);
+             0  , 90    , Links(4)  , ReadArmJoints(7)
              ];
 
 [~, arm_pos] = robot_arm.get_robot_position;
@@ -153,6 +156,18 @@ stop=0;
 control = arm_Kinematics(robot_arm, Links, MaxPositionJoint, MinPositionJoint, arm_pos);
 pickNplace = pick_n_place(control, MaxPositionJoint, MinPositionJoint);
 
+
+%% FSM control 
+
+st_idle = 0;
+st_pick = 1;
+st_place = 2;
+
+sig_finished = 1;
+sig_working = 0;
+
+curr_st = 0;
+next_st = 0;
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% LOOP
@@ -178,7 +193,7 @@ while stop==0
     end
 
     % objectPosition - get object position
-    [error,objectPosition]=sim.get_object_position(LATA_SALSICHAS_1);
+    [error,objectPosition]=sim.get_object_position(LATA_COGUMELOS_1);
     if error == 1
         sim.terminate();
         return;
@@ -203,14 +218,81 @@ while stop==0
     sim.trigger_simulation();
     %----------------------------------------------------------------------
     % --- YOUR CODE --- %
+    if(sig_finished)
+        curr_st = next_st;
+        sig_working = 1;
+        sig_finished = 0;
+    end
     
-    [error, theta_sol, all_pos] = pickNplace.idle(armPosition, ReadArmJoints);
+    if(~sig_finished && sig_working)
+        
+        switch (curr_st)
+            case st_idle
+
+                [error, theta_sol, all_pos, ee_pos] = pickNplace.idle(armPosition, ReadArmJoints);
+
+                if error ~= 1
+                
+                    fprintf("--> ERROR ocurred: #%d\n", error);
+
+                end
+
+                disp(all_pos);
+
+                [error_prox, prox_sig] = sim.get_conveyor_sensor_value;
+                posi_sig = control.check_positions(ReadArmJoints, ee_pos);
+
+                if ~posi_sig          % -> move to position
+                    robot_arm.set_joints(theta_sol);
+                else                    % -> change state
+                    sig_finished = 1;
+                    if prox_sig
+                        next_st = st_pick;
+                    end
+                end
+                
+            case st_pick
+                
+                [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, objectPosition', ReadArmJoints, 1, 0);
+
+                if error ~= 1
+                
+                    fprintf("--> ERROR ocurred: #%d\n", error);
+
+                end
+
+                disp(all_pos);
+
+                [error_prox, prox_sig] = sim.get_conveyor_sensor_value;
+                posi_sig = control.check_positions(ReadArmJoints, ee_pos);
+                
+                
+
+                if posi_sig            % -> move to position
+                    robot_arm.set_joints(theta_sol);
+                else                    % -> change state % NOT FINAL JUST TEST
+                    sig_finished = 1;
+                    next_st = idle;
+                end
+
+            case st_place
+        end
     
-    disp(all_pos);
+    end
+    
+    
 
-    robot_arm.set_joints(deg2rad(theta_sol));
 
-    m=m+1;
+
+    % [error, value] = sim.get_conveyor_sensor_value;
+    % 
+    % [error, theta_sol, all_pos] = pickNplace.idle(armPosition, ReadArmJoints);
+    % 
+    % disp(all_pos);
+    % 
+    % robot_arm.set_joints(theta_sol);
+
+    m=m+1; 
     %----------------------------------------------------------------------
     %It allows to guarantee a minimum cycle time of 50ms for the
     %computation cycle in Matlab

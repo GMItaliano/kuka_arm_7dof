@@ -10,11 +10,12 @@ classdef simulator_interface < handle
     properties (Access = private)
         vrep
         clientID
-        TargetHandle        % handle for the target object (48 different position in the shelf)
-        TargetNames         % list of target names
-        ObjectHandle        % handle for the object (6 differents)
-        ObjectNames         % list of object names
-        ConveyorBeltHandle  % handle for the conveyor object
+        TargetHandle            % handle for the target object (48 different position in the shelf)
+        TargetNames             % list of target names
+        ObjectHandle            % handle for the object (6 differents)
+        ObjectNames             % list of object names
+        ConveyorBeltHandle      % handle for the conveyor object
+        ConveyorSensorHandle    % hacle for the proximity sensor on the conveyor
     end
 
     properties
@@ -179,6 +180,20 @@ classdef simulator_interface < handle
                 return;
             end
 
+            %Get ConveyorBelt Sensor Handle
+            [res, obj.ConveyorSensorHandle] = obj.vrep.simxGetObjectHandle(obj.clientID, 'ConveyorBelt_sensor', obj.vrep.simx_opmode_blocking);
+            if (res ~= obj.vrep.simx_return_ok)
+                disp('ERROR: Failed getting conveyorbelt_sensor handle');
+                error = 1;
+                return;
+            end
+            [res,~,~,~,~]=obj.vrep.simxReadProximitySensor(obj.clientID, obj.ConveyorSensorHandle, obj.vrep.simx_opmode_streaming);
+            if (res ~= obj.vrep.simx_return_ok && res ~= obj.vrep.simx_return_novalue_flag)
+                disp('ERROR: Failed getting target position information');
+                error = 1;
+                return;
+            end
+
              %% Setup data streaming
             % simulation time
             [res, ~] = obj.vrep.simxGetFloatSignal(obj.clientID,'SimulationTime', obj.vrep.simx_opmode_streaming);
@@ -257,6 +272,17 @@ classdef simulator_interface < handle
             end
         end
 
+        % Function to read the value of the proximity sensor
+        function [error,objectPosition]=get_sensor_value(obj,iObject)
+            error = 0;
+            [res,objectPosition] = obj.vrep.simxGetObjectPosition(obj.clientID,obj.ObjectHandle{iObject},-1,obj.vrep.simx_opmode_buffer);
+            if (res ~= obj.vrep.simx_return_ok)
+                disp('ERROR: Failed getting object position information');
+                error = 1;
+                return;
+            end
+        end
+
         function [error,sim_time] = get_simulation_time(obj)
             error = 0;
             [res, sim_time] = obj.vrep.simxGetFloatSignal(obj.clientID, 'SimulationTime', obj.vrep.simx_opmode_buffer);
@@ -272,6 +298,16 @@ classdef simulator_interface < handle
             [res, sim_timestep] = obj.vrep.simxGetFloatSignal(obj.clientID, 'SimulationTimeStep', obj.vrep.simx_opmode_buffer);
             if (res ~= obj.vrep.simx_return_ok )
                 disp('ERROR: Failed getting simulation time step!');
+                error = 1;
+                return;
+            end
+        end
+
+        function [error,detectionState]=get_conveyor_sensor_value(obj)
+            error = 0;
+            [res,detectionState,~,~,~] = obj.vrep.simxReadProximitySensor(obj.clientID, obj.ConveyorSensorHandle, obj.vrep.simx_opmode_buffer);
+            if (res ~= obj.vrep.simx_return_ok)
+                disp('ERROR: Failed getting object position information');
                 error = 1;
                 return;
             end
