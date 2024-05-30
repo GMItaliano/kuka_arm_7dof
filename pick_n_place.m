@@ -22,7 +22,7 @@ classdef pick_n_place
             obj.arm_ctrl = arm_ctrl;
             %obj.interface = interface;
             
-            obj.idle_xyz = [ -0.425 ;  0.000 ; 1.400 ;   90 ;  -90 ; 0 ;   70 ];
+            obj.idle_xyz = [ 0.6 ;  0.400 ; 1.2 ;   90 ;  -90 ; 0 ;   -50 ];
             obj.pick_rot = [0; 0; 0; 90];                                       
             obj.place_rot = [0; 0; 0; 0];
             

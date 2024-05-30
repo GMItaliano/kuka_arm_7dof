@@ -9,7 +9,7 @@
 % Before running this script, open the scenario in CoppeliaSim, e.g
 % Do not run simulation!
 %--------------------------------------------------------------------------
-clear
+clear 
 % need to choose the arm to control
 %robot_name = 'UR10';
 %robot_name = 'Kuka_LBRiisy';
@@ -156,6 +156,8 @@ stop=0;
 control = arm_Kinematics(robot_arm, Links, MaxPositionJoint, MinPositionJoint, arm_pos);
 pickNplace = pick_n_place(control, MaxPositionJoint, MinPositionJoint);
 
+theta_steps = 20;
+steps_count = 1;
 
 %% FSM control 
 
@@ -165,9 +167,23 @@ st_place = 2;
 
 sig_finished = 1;
 sig_working = 0;
+sig_picked = 0;
 
 curr_st = 0;
 next_st = 0;
+
+%% CAN ORGANIZATION
+
+can_order = [
+            LATA_COGUMELOS_1 , PRATELEIRA3_FRENTE4;
+            LATA_SALSICHAS_1 , PRATELEIRA4_FRENTE5;
+            LATA_SALSICHAS_2 , PRATELEIRA5_FRENTE7;
+            LATA_COGUMELOS_2 , PRATELEIRA3_FRENTE2;
+            LATA_COGUMELOS_3 , PRATELEIRA3_FRENTE5;
+            LATA_SALSICHAS_3 , PRATELEIRA5_FRENTE3
+            ];
+
+can_count = 1;
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% LOOP
@@ -192,21 +208,6 @@ while stop==0
         return;
     end
 
-    % objectPosition - get object position
-    [error,objectPosition]=sim.get_object_position(LATA_COGUMELOS_1);
-    if error == 1
-        sim.terminate();
-        return;
-    end
-
-    % objectPosition - get target position
-    [error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE1);
-    % etc
-    if error == 1
-        sim.terminate();
-        return;
-    end
-
     %get simulation time
     [error,sim_time] = sim.get_simulation_time();
     if error == 1
@@ -220,11 +221,11 @@ while stop==0
     % --- YOUR CODE --- %
     if(sig_finished)
         curr_st = next_st;
-        sig_working = 1;
+        sig_working = 0;
         sig_finished = 0;
     end
     
-    if(~sig_finished && sig_working)
+    if(~sig_finished)
         
         switch (curr_st)
             case st_idle
@@ -242,19 +243,88 @@ while stop==0
                 [error_prox, prox_sig] = sim.get_conveyor_sensor_value;
                 posi_sig = control.check_positions(ReadArmJoints, ee_pos);
 
-                if ~posi_sig          % -> move to position
-                    robot_arm.set_joints(theta_sol);
-                else                    % -> change state
+                if posi_sig && steps_count>=theta_steps                % -> move to position    
                     sig_finished = 1;
-                    if prox_sig
+                    sig_working = 0;
+                    steps_count = 0;
+
+                    if prox_sig && ~sig_picked
                         next_st = st_pick;
+                    else
+                        next_st = st_place;
                     end
+                else 
+                    if can_count >= 6
+                        printf("**END OF PICK and PLACE**\nNo more targets, returning to idle position\n");
+                    end
+                    sig_working = 1;
+                    steps_count = steps_count + 1;
                 end
                 
-            case st_pick
+            case st_pick                %%%%%%%%%%% ADD THE HAND OFFSET %%%%%%%%%%%%%%%%
                 
-                [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, objectPosition', ReadArmJoints, 1, 0);
+                if can_count <= 6
+                    
+                    % objectPosition - get object position
+                    [error,objectPosition]=sim.get_object_position(can_order(1,can_count));
+                    if error == 1
+                        sim.terminate();
+                        return;
+                    end
 
+                    [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, objectPosition', ReadArmJoints, 1, 0);
+    
+                    if error ~= 1
+                    
+                        fprintf("--> ERROR ocurred: #%d\n", error);
+    
+                    end
+    
+                    disp(all_pos);
+    
+                    [error_prox, prox_sig] = sim.get_conveyor_sensor_value;
+                    posi_sig = control.check_positions(ReadArmJoints, ee_pos);
+                    
+                    
+    
+                    if posi_sig            % -> move to position
+                        sig_finished = 1;
+                        sig_working = 0;
+                        sig_picked = 1;
+            
+                        robot_arm.close_hand();
+
+                        if prox_sig 
+                            next_st = st_place;
+                        else
+                            next_st = st_idle;
+                        end
+
+                    else
+                        sig_working = 1;
+                    end
+
+                else
+
+                    printf("**END OF PICK and PLACE**\nNo more targets, returning to idle position\n");
+                    next_st = st_idle;
+
+                end
+
+            case st_place       %%%%%%%%%%% ADD THE HAND OFFSET %%%%%%%%%%%%%%%%%%
+                
+                can_count = can_count + 1;
+
+                % objectPosition - get target position
+                [error,targetPosition]=sim.get_target_position(can_order(2,can_count));
+                % etc
+                if error == 1
+                    sim.terminate();
+                    return;
+                end
+
+                [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, targetPosition', ReadArmJoints, 1, 0);
+    
                 if error ~= 1
                 
                     fprintf("--> ERROR ocurred: #%d\n", error);
@@ -269,18 +339,29 @@ while stop==0
                 
 
                 if posi_sig            % -> move to position
-                    robot_arm.set_joints(theta_sol);
-                else                    % -> change state % NOT FINAL JUST TEST
                     sig_finished = 1;
-                    next_st = idle;
-                end
+                    sig_working = 0;
+                    sig_picked = 0;
 
-            case st_place
+                    robot_arm.open_hand();
+                    
+                    if prox_sig 
+                        next_st = st_pick;
+                    else
+                        next_st = st_idle;
+                    end
+
+                else
+                    sig_working = 1;
+                end
         end
     
     end
     
-    
+    if sig_working              % move joints 
+        update_joints = ReadArmJoints + ((ReadArmJoints - theta_sol')/theta_steps);
+        robot_arm.set_joints(theta_sol);
+    end
 
 
 

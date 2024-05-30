@@ -524,10 +524,10 @@ classdef arm_Kinematics
             % Trans(x, y, z) and Rot(z, theta)
             th = theta + pi/2; 
             T_CA = [
-                cos(th),   -sin(th),   0,   arm_pos(1);
-                sin(th),    cos(th),   0,   arm_pos(2);
-                       0,           0,   1,   arm_pos(3);
-                       0,           0,   0,        1
+                cos(th),   -sin(th),    0,   arm_pos(1);
+                sin(th),    cos(th),    0,   arm_pos(2);
+                      0,           0,   1,   arm_pos(3);
+                      0,           0,   0,        1
                 ];
 
             P_Ah = [P_A;1];
@@ -542,10 +542,10 @@ classdef arm_Kinematics
             th = theta - pi/2; 
             % Trans(x, y, z) and Rot(z, theta)
             T_AC = [
-                 cos(th),   -sin(th),   0,   -arm_pos(1);
-                 sin(th),    cos(th),   0,   -arm_pos(2);
-                        0,           0,   1,   -arm_pos(3);
-                        0,           0,   0,        1
+                 cos(th),   -sin(th),    0,   -arm_pos(1);
+                 sin(th),    cos(th),    0,   -arm_pos(2);
+                       0,           0,   1,   -arm_pos(3);
+                       0,           0,   0,        1
                 ];
 
             P_Ch = [P_C;1];
