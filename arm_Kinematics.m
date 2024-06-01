@@ -31,7 +31,7 @@ classdef arm_Kinematics
                 ];
         end
         
-        function hand_rpy = Rotation_matrix(obj, yaw, pitch, roll)
+        function hand_rpy = Rotation_matrix(obj, roll, pitch, yaw)
 
             yaw = deg2rad(yaw);
             pitch = deg2rad(pitch);
@@ -44,22 +44,24 @@ classdef arm_Kinematics
                     ];
         end
         
-        function [yaw_x, pitch_y, roll_z] = rotation2RPY(obj, rot)
+        function [roll_z , pitch_y, yaw_x, orientation] = rotation2RPY(obj, T07)
         
-            psi = atan2(-rot(3,1),sqrt(rot(1,1)^2+rot(2,1)^2));
-            if abs(psi-pi/2)<0.01 % psi == pi/2 %
-                phi = 0;
-                the = atan2(rot(1,2),rot(2,2));
-            elseif abs(psi+pi/2)<0.01 % psi == -pi/2
-                phi = 0;
-                the = - atan2(rot(1,2),rot(2,2));
-            else
-                phi = atan2(rot(2,1)/cos(psi),rot(1,1)/cos(psi));
-                the = atan2(rot(3,2)/cos(psi),rot(3,3)/cos(psi));
-            end
-            yaw_x=the; 
-            pitch_y=psi; 
-            roll_z = phi;
+             % Grip Orientation:
+            cos_pitch = sqrt( T07(1,1)*T07(1,1) + T07(2,1)*T07(2,1));
+            
+            % Pitch Rot in y:
+            pitch_y = atan2(-T07(3,1), cos_pitch);
+
+            % Roll Rot in Z:
+            roll_z = atan2( T07(2,1) / cos_pitch  ,  T07(1,1) / cos_pitch );
+            
+            % Yaw Rot in x:
+            yaw_x = atan2( T07(3,2) / cos_pitch  ,  T07(3,3) / cos_pitch );
+
+            % Gets the orientation of the endeffector
+            orientation = [yaw_x*  (abs( yaw_x ) > 0.01), ... 
+                           pitch_y*(abs(pitch_y) > 0.01), ...
+                           roll_z* (abs( roll_z) > 0.01) ];
         
         end
 
@@ -115,9 +117,9 @@ classdef arm_Kinematics
             
             %---Orientation of Hand {7} with respect to base {0}: Roll-Pitch-Yaw
             %angles
-            R07 = Thand(1:3,1:3);
-            [yaw_x, pitch_y, roll_z] = obj.rotation2RPY(R07);
-            Hand_orientation_rad=[yaw_x, pitch_y, roll_z];
+            %R07 = Thand(1:3,1:3);
+            [~, ~, ~, orientation] = obj.rotation2RPY(Thand);
+            Hand_orientation_rad=orientation;
             
             %---conclusion of Direct kinematics
             % Hand pose:
@@ -134,7 +136,7 @@ classdef arm_Kinematics
 
             joints_theta = zeros(7,2);
             alpha = deg2rad(alpha);
-            multiplier = 0;
+            % multiplier = 0;
             % disp('-- DEBUG -- hand XYZ');
             % disp(d_PosRot(1:3,1));
             % disp('-- DEBUG -- hand RPY');
@@ -142,12 +144,12 @@ classdef arm_Kinematics
 
             % --- Define desired hand position and angles
 
-            if(d_PosRot(1) < 0)
-                d_PosRot(1) = abs(d_PosRot(1));
-                multiplier = -1;
-            else
-                multiplier = 1;
-            end
+            % if(d_PosRot(1) < 0)
+            %     d_PosRot(1) = abs(d_PosRot(1));
+            %     multiplier = -1;
+            % else
+            %     multiplier = 1;
+            % end
 
 
             Ph0_des = [d_PosRot(1) ; d_PosRot(2) ; d_PosRot(3)];
@@ -167,7 +169,7 @@ classdef arm_Kinematics
             S = [0; 0; obj.link_size(1)];
 
             %------Compute theta4 Elbow angle -----
-            Lsw = norm(S-W);
+            Lsw = norm(W-S);
             
             L_2 = obj.link_size(2);
             L_3 = obj.link_size(3);
@@ -497,26 +499,8 @@ classdef arm_Kinematics
         end
 
         %%%%%%%%%%%%%%%%%%%%%%%%%
-        %%       Extra functions
+        %% Conversion functions
         %%%%%%%%%%%%%%%%%%%%%%%%%
-    
-        function isReachable = check_reachability(obj, target_pos)
-            % Compute the maximum reach of the arm
-            max_reach = sum(obj.link_size);
-            
-            % Compute the minimum reach (assuming the arm can't compress further)
-            min_reach = abs(obj.link_size(1) - obj.link_size(2) - obj.link_size(3) - obj.link_size(4));
-            
-            % Compute the distance from the base to the target position
-            distance_to_target = norm(target_pos);
-            
-            % Check if the target is within the reach of the arm
-            if distance_to_target <= max_reach && distance_to_target >= min_reach
-                isReachable = true;
-            else
-                isReachable = false;
-            end
-        end
 
         % ---------- MATLAB TO COPPELIA
          function P_C = pArm_to_pCopp(obj, arm_pos, theta, P_A)
@@ -554,62 +538,67 @@ classdef arm_Kinematics
             P_A = P_Ah(1:3);
         end  
         
-        %%%%%%%%%%
+        %%%%%%%%%%%%%%%%%%%%%%%%%
+        %% Best Solution thetas
+        %%%%%%%%%%%%%%%%%%%%%%%%%
 
         % function to calculate the less movemnt needed dor the arm  <--- esta aqui na posição inicial 
                
         function theta_sol = solutionSel(obj, th_I, th_J)
             % Initialize the solution vector
             theta_sol = zeros(7, 1);
-            counter = zeros(2,1);
-            % Initialize a large number for the minimum displacement
-            sol_min_displacement = inf;
         
-            % Iterate through all possible combinations
-            for i1 = 1:2
-                for i2 = 1:2
-                    for i3 = 1:2
-                        for i4 = 1:2
-                            for i5 = 1:2
-                                for i6 = 1:2
-                                    for i7 = 1:2
-                                        % Create a candidate solution
-                                        candidate_sol = [
-                                            th_I(1, i1);
-                                            th_I(2, i2);
-                                            th_I(3, i3);
-                                            th_I(4, i4);
-                                            th_I(5, i5);
-                                            th_I(6, i6);
-                                            th_I(7, i7)
-                                        ];
+            % Calculate all possible solutions and their displacements
+            sol_dis = [
+                th_J(1)-th_I(1,1),  th_J(1)-th_I(1,1),  th_J(1)-th_I(1,2),  th_J(1)-th_I(1,2);
+                th_J(2)-th_I(2,1),  th_J(2)-th_I(2,1),  th_J(2)-th_I(2,2),  th_J(2)-th_I(2,2);
+                th_J(3)-th_I(3,1),  th_J(3)-th_I(3,1),  th_J(3)-th_I(3,2),  th_J(3)-th_I(3,2);
+                th_J(4)-th_I(4,1),  th_J(4)-th_I(4,1),  th_J(4)-th_I(4,2),  th_J(4)-th_I(4,2);
+                th_J(5)-th_I(5,1),  th_J(5)-th_I(5,2),  th_J(5)-th_I(5,1),  th_J(5)-th_I(5,2);
+                th_J(6)-th_I(6,1),  th_J(6)-th_I(6,2),  th_J(6)-th_I(6,1),  th_J(6)-th_I(6,2);
+                th_J(7)-th_I(7,1),  th_J(7)-th_I(7,2),  th_J(7)-th_I(7,1),  th_J(7)-th_I(7,2)
+            ];
         
-                                        % Calculate the displacement for the current solution
-                                        sol_dis = abs(th_J - candidate_sol);
+            sol = [
+                th_I(1,1), th_I(1,1), th_I(1,2), th_I(1,2);
+                th_I(2,1), th_I(2,1), th_I(2,2), th_I(2,2);
+                th_I(3,1), th_I(3,1), th_I(3,2), th_I(3,2);
+                th_I(4,1), th_I(4,1), th_I(4,2), th_I(4,2);
+                th_I(5,1), th_I(5,2), th_I(5,1), th_I(5,2);
+                th_I(6,1), th_I(6,2), th_I(6,1), th_I(6,2);
+                th_I(7,1), th_I(7,2), th_I(7,1), th_I(7,2)
+            ];
         
-                                        % Sum the absolute displacements for joints 1, 3, 4, 5, and 7
-                                        min_dis = sum(sol_dis([1, 3, 4, 5, 7]));
+            % Calculate the sum of absolute displacements for joints 1, 3, 4, 5, and 7
+            displacements = sum(abs(sol_dis([1, 3, 4, 5, 7], :)), 1);
         
-                                        % Check if this is the minimum displacement found so far
-                                        if min_dis < sol_min_displacement
-                                            sol_min_displacement = min_dis;
-                                            theta_sol = candidate_sol;
-                                            counter(i7) = counter(i7)+1;
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
+            % Find the index of the minimum displacement
+            [~, min_idx] = min(displacements);
+        
+            % Assign the corresponding solution to theta_sol
+            theta_sol = sol(:, min_idx);
+        end
 
-            if(counter(1) ~= counter(2))
-                fprintf("Chose theta 1\n");
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        %% Positions Check and Worksapce
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+        function isReachable = check_reachability(obj, target_pos)
+            % Compute the maximum reach of the arm
+            max_reach = sum(obj.link_size);
+            
+            % Compute the minimum reach (assuming the arm can't compress further)
+            min_reach = abs(obj.link_size(1) - obj.link_size(2) - obj.link_size(3) - obj.link_size(4));
+            
+            % Compute the distance from the base to the target position
+            distance_to_target = norm(target_pos);
+            
+            % Check if the target is within the reach of the arm
+            if distance_to_target <= max_reach && distance_to_target >= min_reach
+                isReachable = true;
             else
-                fprintf("Chose theta 2\n");
+                isReachable = false;
             end
-
         end
 
         % Function to check if the position of the arm is equal to the desired position
@@ -629,6 +618,23 @@ classdef arm_Kinematics
         
         end
         
+        function [is_in_workspace, can_reach] = is_in_workspace(obj, target_pos, target_orientation)
+            % Check if the position is within the workspace
+            is_in_workspace = obj.check_reachability(target_pos);
+            
+            % If it is within the workspace, check if the robot can reach it
+            if is_in_workspace
+                % Define desired position and orientation
+                desired_pos_rot = [target_pos; target_orientation];
+                alpha = 0; % You may adjust alpha based on your requirements
+                
+                % Check if the robot can achieve the desired position and orientation
+                [error, ~] = obj.inverse_kinematics(desired_pos_rot, alpha);
+                can_reach = (error == 1);
+            else
+                can_reach = false;
+            end
+        end
 
     end
 

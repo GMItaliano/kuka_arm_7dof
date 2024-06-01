@@ -9,7 +9,7 @@
 % Before running this script, open the scenario in CoppeliaSim, e.g
 % Do not run simulation!
 %--------------------------------------------------------------------------
-clear
+clear 
 % need to choose the arm to control
 %robot_name = 'UR10';
 %robot_name = 'Kuka_LBRiisy';
@@ -134,60 +134,74 @@ end
 start = tic;
 m=1;
 stop=0; 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% ARM CONTROL
+%% ARM CONTROL INITIALIZATION
+
+[~,ReadArmJoints] = robot_arm.get_joints();
+curret_theta = 0;
 
 % Initialize DH parameters for your robot arm
+%[ a , alpha , d , theta]
  DH_params = [
-             0, 0    , 0.360 , pi/2;
-             0, 0   , 0.210 , -pi/2;
-             0, 0    , 0.210 , pi/2;
-             0, 0   , 0.2   , -pi/2;
-             0, 0    , 0.2   , pi/2;
-             0, 0   , 0.126 , -pi/2;
-             0, 0    , 0.0 , 0
+             0  , 0     , Links(1)  , ReadArmJoints(1);
+             0  , -90   , 0.0       , ReadArmJoints(2);
+             0  , 90    , Links(2)  , ReadArmJoints(3);
+             0  , 90    , 0.0       , ReadArmJoints(4);
+             0  , -90   , Links(3)  , ReadArmJoints(5);
+             0  , -90   , 0.0       , ReadArmJoints(6);
+             0  , 90    , Links(4)  , ReadArmJoints(7)
              ];
-
-% Joint limits for LBR iiwa 14 R820 (in radians)
-MinPositionJoint = [-170, -120, -170, -120, -170, -120, -175] * pi/180;
-MaxPositionJoint = [ 170,  120,  170,  120,  170,  120,  175] * pi/180;
-
-Link(1)=0.360;
-Link(2)=0.42;
-Link(3)=0.4;
-Link(4)=0.126;
 
 [~, arm_pos] = robot_arm.get_robot_position;
 
 % Initialize combined control object
-control = arm_Kinematics(robot_arm, Link, MaxPositionJoint, MinPositionJoint, arm_pos);
+control = arm_Kinematics(robot_arm, Links, MaxPositionJoint, MinPositionJoint, arm_pos);
+pickNplace = pick_n_place(control, MaxPositionJoint, MinPositionJoint);
 
-% Define start and end positions
-xyz_start = [0, 0, 0];                 % [90, -137.5, 198.39];
-xyz_end = [ 0.425 ;  0.000 ; 1.400 ;   90 ;  -90 ; 0 ;   70 ];          % [120, -62.5, 137.5];
+theta_steps = 20;
+steps_count = 1;
+steps_count2 = 1;
 
-obs_xyz = [0.4 ; -0.425 ; 1.275];
+posi_sig_count = 0;
 
-[~, joint_val] = robot_arm.get_joints;
+%% JACOBIAN and Obstacle avoidance
 
+obs = [-0.650, -0.15, 1.275];
+x_dot = [0.01; 0.02; 0.03; 0.01; 0.01; 0.01];       %desired ee velocity
+k0 = 10;
 
-fprintf("arm Joints: %f\n", joint_val);
+%% FSM control 
 
-[hand_position, hand_orientation, wrist_pos, elbow_pos, shoulder_pos] = control.direct_kinematics(joint_val);
+st_idle = 0;
+st_pick = 1;
+st_place = 2;
 
-disp('Hand position:');
-disp(hand_position);
-disp('Hand orientation:');
-disp(hand_orientation);
-disp('Wrist / Elbow / Shoulder Position');
-disp(wrist_pos);
-disp(elbow_pos);
-disp(shoulder_pos);
+sig_finished = 1;
+sig_working = 0;
+sig_picked = 0;
 
-reaches = control.check_reachability(xyz_end);
-disp(reaches);
+curr_st = 0;
+next_st = 0;
+prev_st = 0;
 
+stage = st_idle;
+
+go2targe = 0;
+
+%% CAN ORGANIZATION
+
+can_order = [
+            LATA_COGUMELOS_1 , PRATELEIRA3_FRENTE4;
+            LATA_SALSICHAS_1 , PRATELEIRA2_FRENTE4;
+            LATA_SALSICHAS_2 , PRATELEIRA4_FRENTE2;
+            LATA_COGUMELOS_2 , PRATELEIRA3_FRENTE2;
+            LATA_COGUMELOS_3 , PRATELEIRA3_FRENTE5;
+            LATA_SALSICHAS_3 , PRATELEIRA5_FRENTE3
+            ];
+
+can_count = 1;
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% LOOP
 while stop==0
     %----------------------------------------------------------------------
     %% Robot interface
@@ -209,30 +223,6 @@ while stop==0
         return;
     end
 
-    % objectPosition - get object position
-    [error,objectPosition]=sim.get_object_position(LATA_SALSICHAS_1);
-    %[error,objectPosition]=sim.get_object_position(LATA_SALSICHAS_2);
-    %[error,objectPosition]=sim.get_object_position(LATA_SALSICHAS_3);
-    %[error,objectPosition]=sim.get_object_position(LATA_COGUMELOS_1);
-    %[error,objectPosition]=sim.get_object_position(LATA_COGUMELOS_2);
-    %[error,objectPosition]=sim.get_object_position(LATA_COGUMELOS_3);
-    if error == 1
-        sim.terminate();
-        return;
-    end
-
-    % objectPosition - get target position
-    [error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE1);
-    %[error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE2);
-    %[error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE3);
-    %[error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE4);
-    %[error,targetPosition]=sim.get_target_position(PRATELEIRA1_FRENTE5);
-    % etc
-    if error == 1
-        sim.terminate();
-        return;
-    end
-
     %get simulation time
     [error,sim_time] = sim.get_simulation_time();
     if error == 1
@@ -245,27 +235,201 @@ while stop==0
     %----------------------------------------------------------------------
     % --- YOUR CODE --- %
     
-    P_A = control.pCopp_to_pArm(armPosition, 0, xyz_end(1:3,1));
-    P_des = [P_A' , xyz_end(4:6)'];
+    curr_st = stage;
 
-    % Inverse Kinematic:
-    [ERR, theta_out] = control.inverse_kinematics(P_des, xyz_end(7,1));
-    theta_sol = control.solutionSel(theta_out, ReadArmJoints);
+    if stage == st_place
+        
+       val_hand = robot_arm.close_hand();
+       % objectPosition - get target position
+       [error,targetPosition]=sim.get_target_position(can_order(1,2));
+        % etc 
+        if error == 1
+            sim.terminate();
+            return;
+        end
+        
+        if prev_st == st_idle
+            signal_idle = 1;
+        else
+            signal_idle = 0;
+        end
 
-    % See if the arm is i the desired position:
-    [hand_position, hand_orientation, wrist_pos, elbow_pos, shoulder_pos] = control.direct_kinematics(ReadArmJoints);
+        if ~go2targe
+            stg_1 = [targetPosition(1); 0.4; targetPosition(3)+0.2];
+            [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, stg_1 , ReadArmJoints, 0, signal_idle);
+        else
+            [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, targetPosition', ReadArmJoints, 0, signal_idle);
+        end
+        if error ~= 1
+        
+            fprintf("--> ERROR ocurred: #%d\n", error);
     
-    p_C = control.pArm_to_pCopp(armPosition, 0, hand_position);
-
-    disp('Arm to Coppelia:');
-    disp(p_C);
-    q_dot = control.inverse_jacobian(obs_xyz, ReadArmJoints, xyz_end(1:6,1), 10);
+        end
     
-    %robot_arm.set_joints(theta_sol);
-    robot_arm.set_joints(theta_out(:,1));
-    %robot_arm.set_joints(deg2rad(q_dot));
+    
+        [error_prox, prox_sig] = sim.get_conveyor_sensor_value;
+        posi_sig = control.check_positions(ReadArmJoints, ee_pos);
+        
+        
+    
+        if posi_sig && steps_count > theta_steps          % -> move to position
+            %sig_working = 1;
+            posi_sig_count = posi_sig_count + 1;
+    
+            if(posi_sig_count > 50)
 
-    m=m+1;
+                %%%% ADICIONar outro step para agora so ir em direção 
+                if steps_count2 == 1
+                    go2targe = 1;
+                    posi_sig_count = 1;
+                else
+
+                    val_hand = robot_arm.open_hand();
+                    if steps_count2 > 2
+                        steps_count = 0;
+                        steps_count2 = 0;
+                        sig_finished = 1;
+                        sig_picked = 0;
+                        can_count = can_count + 1;
+                        sig_working = 0;
+                        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+                        prev_st = curr_st;
+    
+                        stage = st_idle;
+                    end
+
+                end
+
+                steps_count2 = steps_count2 + 1;
+            end
+        else
+            sig_working = 1;
+            steps_count = steps_count + 1;
+            gain = 0.01;
+        end
+    
+    elseif stage == st_pick           %% PICK
+        
+        % objectPosition - get object position
+        [error,objectPosition]=sim.get_object_position(can_order(1,1));
+        if error == 1
+            sim.terminate();
+            return;
+        end
+
+        [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, objectPosition', ReadArmJoints, 1, 0);
+
+        if error ~= 1
+        
+            fprintf("--> ERROR ocurred: #%d\n", error);
+
+        end
+
+        [error_prox, prox_sig] = sim.get_conveyor_sensor_value;
+        posi_sig = control.check_positions(ReadArmJoints, ee_pos);
+                           
+
+        if posi_sig && steps_count > theta_steps         % -> move to position
+            posi_sig_count = posi_sig_count + 1;
+
+            if posi_sig_count > 30
+                posi_sig_count = 0;
+                sig_working = 0;
+                robot_arm.close_hand();
+
+                % if steps_count > theta_steps && prox_sig
+                %     sig_finished = 1;
+                %     sig_working = 0;
+                %     sig_picked = 1;
+                %     steps_count = 0;
+                % end
+
+                if steps_count2 > 1
+                    sig_finished = 1;
+                    sig_working = 0;
+                    sig_picked = 1;
+                    
+                   
+                    steps_count = 0;
+                    steps_count2 = 0;
+
+                    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+                    prev_st = curr_st;
+
+                    stage = st_place;
+                end
+                steps_count2 = steps_count2 +1;
+            end
+        else
+            sig_working = 1;
+            steps_count = steps_count +1;
+            gain = 0.05;
+        end
+
+    elseif stage == st_idle           %% IDLE
+
+        [error, theta_sol, all_pos, ee_pos] = pickNplace.idle(armPosition, ReadArmJoints);
+
+        if error ~= 1
+        
+            fprintf("--> ERROR ocurred: #%d\n", error);
+
+        end
+
+        disp(all_pos);
+
+        [error_prox, prox_sig] = sim.get_conveyor_sensor_value;
+        posi_sig = control.check_positions(ReadArmJoints, ee_pos);
+
+        if (posi_sig && steps_count>=theta_steps) || (posi_sig && prox_sig)                % -> move to position    
+            posi_sig_count = posi_sig_count + 1;
+            if posi_sig_count > 10
+                posi_sig_count = 0;
+                sig_finished = 1;
+                sig_working = 0;
+                steps_count = 0;
+                
+                prev_st = curr_st;
+
+                if prox_sig && ~sig_picked
+                    next_st = st_pick;
+                    stage = st_pick;
+                elseif sig_picked
+                    next_st = st_place;
+                    stage = st_place;
+                end
+
+            end
+        else 
+            if can_count >= 6
+                printf("**END OF PICK and PLACE**\nNo more targets, returning to idle position\n");
+            end
+            sig_working = 1;
+            steps_count = steps_count + 1;
+            gain = 0.05;
+        end
+    
+    end
+
+
+    
+    if sig_working            % move joints 
+        curret_theta = curret_theta + (theta_sol - curret_theta)*gain;
+        
+        robot_arm.set_joints(curret_theta);
+    end
+
+
+
+    % [error, value] = sim.get_conveyor_sensor_value;
+    % 
+    % [error, theta_sol, all_pos] = pickNplace.idle(armPosition, ReadArmJoints);
+    % 
+    % disp(all_pos);
+    % 
+    % robot_arm.set_joints(theta_sol);
+
+    m=m+1; 
     %----------------------------------------------------------------------
     %It allows to guarantee a minimum cycle time of 50ms for the
     %computation cycle in Matlab
