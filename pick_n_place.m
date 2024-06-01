@@ -42,7 +42,7 @@ classdef pick_n_place
 
             obj.offset_pick = [0.18; -0.01; -0.0];      %[0.2; 0.01; -0]
 
-            obj.offset_idle2place = [0;     -0.2;     0.15];
+            obj.offset_idle2place = [0;     -0.1;     0.07];
             obj.offset_pick2place = [0;     -0.1;     0.07];
 
             obj.interm_xyz = [ 0.2; 0 ; 1.6; 0; 90; 0; 30];

@@ -607,8 +607,10 @@ classdef arm_Kinematics
             [hand_position, ~, ~, ~, ~] = obj.direct_kinematics(arm_joints);
 
             curr_pos = obj.pArm_to_pCopp(obj.arm_pos, 0, hand_position);
+            
+            %val = abs(des_ee(1) - curr_pos(1)) > 0.02) || (abs(des_ee(2) - curr_pos(2)) > 0.02) || (abs(des_ee(3) - curr_pos(3)) > 0.02;
 
-            if(abs(des_ee - curr_pos)> 0.015)
+            if (abs(des_ee - curr_pos) > 0.005)
                 fprintf("Going to Desired Position\n");
                 error = 0;
             else

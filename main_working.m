@@ -197,7 +197,7 @@ can_order = [
             LATA_SALSICHAS_2 , PRATELEIRA4_FRENTE2;
             LATA_COGUMELOS_2 , PRATELEIRA3_FRENTE2;
             LATA_COGUMELOS_3 , PRATELEIRA3_FRENTE5;
-            LATA_SALSICHAS_3 , PRATELEIRA5_FRENTE3
+            LATA_SALSICHAS_3 , PRATELEIRA2_FRENTE3
             ];
 
 can_count = 1;
@@ -262,11 +262,11 @@ while stop==0
                 stg_1_pos = [targetPosition(1); 0.35; targetPosition(3)+0.2];
                 [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, stg_1_pos , ReadArmJoints, 0, signal_idle);
             case 2
-                gain = 0.05;
+                gain = 0.04;
                 stg_2_pos = [targetPosition(1);  targetPosition(2) ; targetPosition(3)+0.2];
                 [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, targetPosition', ReadArmJoints, 0, signal_idle);                
             case 3
-                 gain = 0.05;
+                 gain = 0.04;
                 [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, targetPosition', ReadArmJoints, 0, signal_idle);
             case 4
                 val_hand = robot_arm.open_hand();
