@@ -608,7 +608,7 @@ classdef arm_Kinematics
 
             curr_pos = obj.pArm_to_pCopp(obj.arm_pos, 0, hand_position);
 
-            if(abs(des_ee - curr_pos)> 0.01)
+            if(abs(des_ee - curr_pos)> 0.015)
                 fprintf("Going to Desired Position\n");
                 error = 0;
             else

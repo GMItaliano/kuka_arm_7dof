@@ -40,10 +40,10 @@ classdef pick_n_place
             obj.max_joint_rot = max_rot;
             obj.min_joint_rot = min_rot;
 
-            obj.offset_pick = [0.2; -0.01; -0.04];      %[0.2; 0.01; -0]
+            obj.offset_pick = [0.18; -0.01; -0.0];      %[0.2; 0.01; -0]
 
-            obj.offset_idle2place = [-0;    -0.2;     0.15];
-            obj.offset_pick2place = [0;     -0.1;     0.1];
+            obj.offset_idle2place = [0;     -0.2;     0.15];
+            obj.offset_pick2place = [0;     -0.1;     0.07];
 
             obj.interm_xyz = [ 0.2; 0 ; 1.6; 0; 90; 0; 30];
 
@@ -76,7 +76,7 @@ classdef pick_n_place
                 disp('Hand orinentation');
                 disp(rad2deg(hand_orientation))
 
-               % theta_sol = theta_out(:,2);
+                %theta_sol = theta_out(:,2);
 
                 %%%%% ADD adjustments
                
@@ -120,7 +120,7 @@ classdef pick_n_place
                 disp(rad2deg(hand_orientation));
                 
                 %%%%% ADD adjustments
-                %theta_sol = theta_out(:,2);
+                % theta_sol = theta_out(:,1);
 
             else                                    % no mode is called return to idle
                 error = -99;
