@@ -602,15 +602,24 @@ classdef arm_Kinematics
         end
 
         % Function to check if the position of the arm is equal to the desired position
-        function error =  check_positions(obj, arm_joints, des_ee)
+        function error =  check_positions(obj, arm_joints, des_ee, state)
         
             [hand_position, ~, ~, ~, ~] = obj.direct_kinematics(arm_joints);
 
             curr_pos = obj.pArm_to_pCopp(obj.arm_pos, 0, hand_position);
             
             %val = abs(des_ee(1) - curr_pos(1)) > 0.02) || (abs(des_ee(2) - curr_pos(2)) > 0.02) || (abs(des_ee(3) - curr_pos(3)) > 0.02;
+            
+            if state == 0
+                treshold = 0.02;
+            elseif state == 1
+                treshold = 0.02;
+            else
+                treshold = 0.025;
+            end
 
-            if (abs(des_ee - curr_pos) > 0.005)
+            % if (any(abs(des_ee - curr_pos) > treshold) || (abs(des_ee(3) - curr_pos(3)) > 0.3))
+            if (abs(des_ee - curr_pos) > treshold) 
                 fprintf("Going to Desired Position\n");
                 error = 0;
             else

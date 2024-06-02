@@ -162,6 +162,7 @@ steps_count = 1;
 steps_count2 = 1;
 
 posi_sig_count = 0;
+posi_sig_max = 0;
 iterations = 0;
 
 %% JACOBIAN and Obstacle avoidance
@@ -238,9 +239,9 @@ while stop==0
     % --- YOUR CODE --- %
     
     curr_st = stage;
-
+    
     if stage == st_place
-        
+       %% PLACE
        % val_hand = robot_arm.close_hand();
        % objectPosition - get target position
        [error,targetPosition]=sim.get_target_position(can_order(can_count,2));
@@ -258,7 +259,7 @@ while stop==0
         
         switch stg
             case 1
-                gain = 0.02;
+                gain = 0.01;
                 stg_1_pos = [targetPosition(1); 0.35; targetPosition(3)+0.2];
                 [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, stg_1_pos , ReadArmJoints, 0, signal_idle);
             case 2
@@ -270,35 +271,36 @@ while stop==0
                 [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, targetPosition', ReadArmJoints, 0, signal_idle);
             case 4
                 val_hand = robot_arm.open_hand();
+                sig_picked = 0;
             case 5
-                gain = 0.1;
+                gain = 0.3;
                 stg_4_pos = [targetPosition(1);  0.35 ; targetPosition(3)+0.2];
                 [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, stg_4_pos, ReadArmJoints, 0, signal_idle);
-
-                if error < 0
-                    stage = st_idle;
-                end
+                posi_sig_max = 10;
+                % if error < 0
+                %     stage = st_idle;
+                % end
 
         end
         
         if error ~= 1
             fprintf("--> ERROR ocurred: #%d\n", error);  
-            if stg == 5             % RESET
-                    stage = st_idle;
-                    steps_count = 0;
-                    sig_finished = 1;
-                    sig_picked = 0;
-                    can_count = can_count + 1;
-                    sig_working = 0;
-                    stg = 1;
-                    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-                    prev_st = curr_st;
-            end
+            % if stg == 5             % RESET
+            %         stage = st_idle;
+            %         steps_count = 0;
+            %         sig_finished = 1;
+            %         sig_picked = 0;
+            %         can_count = can_count + 1;
+            %         sig_working = 0;
+            %         stg = 1;
+            %         %%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+            %         prev_st = curr_st;
+            % end
         end
     
     
         [error_prox, prox_sig] = sim.get_conveyor_sensor_value;
-        posi_sig = control.check_positions(ReadArmJoints, ee_pos);   
+        posi_sig = control.check_positions(ReadArmJoints, ee_pos, stage);   
     
         if posi_sig        % -> move to position
             %sig_working = 1;
@@ -306,11 +308,13 @@ while stop==0
     
             if(posi_sig_count > 50)
 
-                if steps_count < 5
+                if (steps_count < 5)
                     stg = stg + 1;
                     posi_sig_count = 1;
+                    % fprintf("-- DEBUG: iterations: %d\n", iterations);
+                    iterations = 0;
                 else
-
+                    
                     steps_count = 0;
                     sig_finished = 1;
                     sig_picked = 0;
@@ -337,8 +341,10 @@ while stop==0
             iterations = iterations + 1;
         end
     
-    elseif stage == st_pick           %% PICK
-        
+
+
+    elseif stage == st_pick         
+        %% PICK
         % objectPosition - get object position
         [error,objectPosition]=sim.get_object_position(can_order(can_count,1));
         if error == 1
@@ -372,7 +378,7 @@ while stop==0
         end
 
         [error_prox, prox_sig] = sim.get_conveyor_sensor_value;
-        posi_sig = control.check_positions(ReadArmJoints, ee_pos);
+        posi_sig = control.check_positions(ReadArmJoints, ee_pos, stage);
                            
 
         if posi_sig        % -> move to position
@@ -404,7 +410,7 @@ while stop==0
         end
 
     elseif stage == st_idle           %% IDLE
-
+        %% IDLE
         [error, theta_sol, all_pos, ee_pos] = pickNplace.idle(armPosition, ReadArmJoints);
 
         if error ~= 1
@@ -416,7 +422,7 @@ while stop==0
         disp(all_pos);
 
         [error_prox, prox_sig] = sim.get_conveyor_sensor_value;
-        posi_sig = control.check_positions(ReadArmJoints, ee_pos);
+        posi_sig = control.check_positions(ReadArmJoints, ee_pos, stage);
 
         if posi_sig                % -> move to position    
             posi_sig_count = posi_sig_count + 1;
@@ -427,6 +433,7 @@ while stop==0
                 steps_count = 0;
                 stg = 1;
                 prev_st = curr_st;
+                iterations = 0;
 
                 if ~sig_picked
                     next_st = st_pick;
@@ -448,21 +455,30 @@ while stop==0
     end
 
 
-    
+    %% MOVE ARM
     if sig_working            % move joints 
         curret_theta = curret_theta + (theta_sol - curret_theta)*gain;
         robot_arm.set_joints(curret_theta);
     end
 
 
+    %% BUG
+    if iterations > 600
+        stage = st_idle;
+        posi_sig_count = 0;
+        sig_finished = 1;
+        sig_working = 0;
+        steps_count = 0;
+        stg = 1;
+        prev_st = curr_st;
+        iterations = 0;
 
-    % [error, value] = sim.get_conveyor_sensor_value;
-    % 
-    % [error, theta_sol, all_pos] = pickNplace.idle(armPosition, ReadArmJoints);
-    % 
-    % disp(all_pos);
-    % 
-    % robot_arm.set_joints(theta_sol);
+        if prev_st == st_place
+            fprintf("RESET:: can count: %d\n ", can_count);
+            can_count = can_count + 1;
+            fprintf("RESET:: can count: %d\n ", can_count);
+        end
+    end
 
     m=m+1; 
     %----------------------------------------------------------------------
