@@ -259,21 +259,21 @@ while stop==0
         
         switch stg
             case 1
-                gain = 0.01;
+                gain = 0.05;
                 stg_1_pos = [targetPosition(1); 0.35; targetPosition(3)+0.2];
                 [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, stg_1_pos , ReadArmJoints, 0, signal_idle);
             case 2
-                gain = 0.04;
+                gain = 0.2;
                 stg_2_pos = [targetPosition(1);  targetPosition(2) ; targetPosition(3)+0.2];
                 [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, targetPosition', ReadArmJoints, 0, signal_idle);                
             case 3
-                 gain = 0.04;
+                 gain = 0.2;
                 [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, targetPosition', ReadArmJoints, 0, signal_idle);
             case 4
                 val_hand = robot_arm.open_hand();
                 sig_picked = 0;
             case 5
-                gain = 0.3;
+                gain = 0.5;
                 stg_4_pos = [targetPosition(1);  0.35 ; targetPosition(3)+0.2];
                 [error, theta_sol, ee_pos] = pickNplace.move2pickNplace(armPosition, stg_4_pos, ReadArmJoints, 0, signal_idle);
                 posi_sig_max = 10;
@@ -302,11 +302,11 @@ while stop==0
         [error_prox, prox_sig] = sim.get_conveyor_sensor_value;
         posi_sig = control.check_positions(ReadArmJoints, ee_pos, stage);   
     
-        if posi_sig        % -> move to position
+        if posi_sig || override       % -> move to position
             %sig_working = 1;
             posi_sig_count = posi_sig_count + 1;
     
-            if(posi_sig_count > 50)
+            if(posi_sig_count > 15 || override)
 
                 if (steps_count < 5)
                     stg = stg + 1;
@@ -463,21 +463,25 @@ while stop==0
 
 
     %% BUG
-    if iterations > 600
-        stage = st_idle;
-        posi_sig_count = 0;
-        sig_finished = 1;
-        sig_working = 0;
-        steps_count = 0;
-        stg = 1;
-        prev_st = curr_st;
-        iterations = 0;
+    if iterations > 400
+        if curr_st == st_place
+            % fprintf("RESET:: can count: %d\n ", can_count);
+            % can_count = can_count + 1;
+            % fprintf("RESET:: can count: %d\n ", can_count);
 
-        if prev_st == st_place
-            fprintf("RESET:: can count: %d\n ", can_count);
-            can_count = can_count + 1;
-            fprintf("RESET:: can count: %d\n ", can_count);
+            override = 1;
+        else
+            stage = st_idle;
+            posi_sig_count = 0;
+            sig_finished = 1;
+            sig_working = 0;
+            steps_count = 0;
+            stg = 1;
+            prev_st = curr_st;
+            iterations = 0;
         end
+    else 
+        override = 0;
     end
 
     m=m+1; 

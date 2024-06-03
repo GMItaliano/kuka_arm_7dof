@@ -611,11 +611,11 @@ classdef arm_Kinematics
             %val = abs(des_ee(1) - curr_pos(1)) > 0.02) || (abs(des_ee(2) - curr_pos(2)) > 0.02) || (abs(des_ee(3) - curr_pos(3)) > 0.02;
             
             if state == 0
-                treshold = 0.02;
+                treshold = 0.005;
             elseif state == 1
                 treshold = 0.02;
             else
-                treshold = 0.025;
+                treshold = 0.03;
             end
 
             % if (any(abs(des_ee - curr_pos) > treshold) || (abs(des_ee(3) - curr_pos(3)) > 0.3))
