@@ -503,7 +503,7 @@ classdef arm_Kinematics
         %%%%%%%%%%%%%%%%%%%%%%%%%
 
         % ---------- MATLAB TO COPPELIA
-         function P_C = pArm_to_pCopp(obj, arm_pos, theta, P_A)
+         function P_C = Arm2Copp(obj, arm_pos, theta, P_A)
             
             % Trans(x, y, z) and Rot(z, theta)
             th = theta + pi/2; 
@@ -521,7 +521,7 @@ classdef arm_Kinematics
         end
 
         % ---------- COPPELIA TO MATLAB
-         function P_A = pCopp_to_pArm(obj, arm_pos, theta, P_C)
+         function P_A = Copp2Arm(obj, arm_pos, theta, P_C)
            
             th = theta - pi/2; 
             % Trans(x, y, z) and Rot(z, theta)
@@ -606,7 +606,7 @@ classdef arm_Kinematics
         
             [hand_position, ~, ~, ~, ~] = obj.direct_kinematics(arm_joints);
 
-            curr_pos = obj.pArm_to_pCopp(obj.arm_pos, 0, hand_position);
+            curr_pos = obj.Arm2Copp(obj.arm_pos, 0, hand_position);
             
             %val = abs(des_ee(1) - curr_pos(1)) > 0.02) || (abs(des_ee(2) - curr_pos(2)) > 0.02) || (abs(des_ee(3) - curr_pos(3)) > 0.02;
             
@@ -615,7 +615,7 @@ classdef arm_Kinematics
             elseif state == 1
                 treshold = 0.02;
             else
-                treshold = 0.03;
+                treshold = 0.025;
             end
 
             % if (any(abs(des_ee - curr_pos) > treshold) || (abs(des_ee(3) - curr_pos(3)) > 0.3))
