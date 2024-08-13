@@ -15,3 +15,6 @@ Explore robotic arm manipulation with the KUKA 7DoF in an industrial setup. This
 - **Support Files:**
   - **`Supermercado_Kuka7dof.ttt`** - Simulation scenario file.
   - **`reachable_range.m`** - Calculate the arm's reach.
+
+## Future Improvements
+These programs serve as an introduction and stepping stone for further development. While not perfect, they illustrate the potential for future enhancements and were invaluable for learning.
